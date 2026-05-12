@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Tabulação automática de resultados SAEP - processa Desempenho Individual e gera planilha formatada." />
+  <title>Sistema de Tabulação SAEP</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #f5f5f3;
+      --surface: #ffffff;
+      --border: #e0ddd6;
+      --border-mid: #c8c5be;
+      --text: #1a1a18;
+      --text-muted: #6b6966;
+      --text-faint: #9b9894;
+      --green-bg: #e1f5ee;
+      --green-border: #5dcaa5;
+      --green-text: #0f6e56;
+      --green-dark: #085041;
+      --red-text: #a32d2d;
+      --accent: #1a1a18;
+      --accent-fg: #ffffff;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --mono: 'Menlo', 'Consolas', monospace;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1c1c1a;
+        --surface: #252523;
+        --border: #333330;
+        --border-mid: #4a4a47;
+        --text: #f0ede8;
+        --text-muted: #a09d98;
+        --text-faint: #6b6966;
+        --green-bg: #04342c;
+        --green-border: #1d9e75;
+        --green-text: #5dcaa5;
+        --green-dark: #9fe1cb;
+        --red-text: #f09595;
+        --accent: #f0ede8;
+        --accent-fg: #1c1c1a;
+      }
+    }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 3rem 1.5rem;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 560px;
+    }
+
+    .header {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 0.5px solid var(--border);
+    }
+
+    .header-top {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    .header-icon {
+      width: 36px;
+      height: 36px;
+      background: var(--surface);
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius-md);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+
+    h1 {
+      font-size: 20px;
+      font-weight: 600;
+      color: var(--text);
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.5;
+    }
+
+    .steps {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-bottom: 1.25rem;
+    }
+
+    .step {
+      background: var(--surface);
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 1rem 1.25rem;
+    }
+
+    .step-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .step-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--bg);
+      border: 0.5px solid var(--border-mid);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .step-title {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .step-sub {
+      font-size: 11px;
+      color: var(--text-faint);
+      margin-left: auto;
+      text-align: right;
+    }
+
+    .drop-zone {
+      border: 1.5px dashed var(--border-mid);
+      border-radius: var(--radius-md);
+      padding: 1.25rem;
+      text-align: center;
+      cursor: pointer;
+      position: relative;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .drop-zone:hover {
+      background: var(--bg);
+      border-color: var(--text-muted);
+    }
+
+    .drop-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .drop-zone .dz-icon {
+      font-size: 22px;
+      margin-bottom: 5px;
+    }
+
+    .drop-zone .dz-text {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .drop-zone.has-file {
+      border-style: solid;
+      border-color: var(--green-border);
+      background: var(--green-bg);
+    }
+
+    .drop-zone.has-file .dz-icon,
+    .drop-zone.has-file .dz-text {
+      color: var(--green-text);
+    }
+
+    .drop-zone.has-file .dz-text {
+      font-weight: 500;
+    }
+
+    .btn-process {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: var(--radius-md);
+      background: var(--accent);
+      color: var(--accent-fg);
+      font-size: 14px;
+      font-weight: 500;
+      font-family: var(--font);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: opacity 0.15s;
+      margin-bottom: 10px;
+    }
+
+    .btn-process:hover:not(:disabled) { opacity: 0.82; }
+    .btn-process:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    .btn-download {
+      display: none;
+      width: 100%;
+      padding: 11px;
+      border: 0.5px solid var(--border-mid);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 500;
+      font-family: var(--font);
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: background 0.15s;
+      margin-bottom: 10px;
+    }
+
+    .btn-download:hover { background: var(--bg); }
+
+    .console-wrap {
+      background: var(--surface);
+      border: 0.5px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      min-height: 90px;
+    }
+
+    .console-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-faint);
+      margin-bottom: 8px;
+    }
+
+    #console {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.8;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .log-ok   { color: var(--green-text); }
+    .log-err  { color: var(--red-text); }
+    .log-info { color: var(--text-muted); }
+
+    .footer {
+      margin-top: 2rem;
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-faint);
+    }
+
+    .footer strong { color: var(--text-muted); }
+
+    @media (max-width: 480px) {
+      body { padding: 1.5rem 1rem; }
+      .step-sub { display: none; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <header class="header">
+    <div class="header-top">
+      <div class="header-icon">📊</div>
+      <h1>Sistema de Tabulação SAEP</h1>
+    </div>
+    <p class="subtitle">Carregue os dois arquivos e gere a planilha processada automaticamente.</p>
+  </header>
+
+  <div class="steps">
+
+    <div class="step">
+      <div class="step-header">
+        <div class="step-num">1</div>
+        <span class="step-title">Template Mestre</span>
+        <span class="step-sub">Tabulação de Notas PO (vazio) .xlsx</span>
+      </div>
+      <div class="drop-zone" id="dz1">
+        <input type="file" id="file1" accept=".xlsx,.xls" />
+        <div class="dz-icon">📂</div>
+        <div class="dz-text" id="txt1">Clique ou arraste o arquivo aqui</div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-header">
+        <div class="step-num">2</div>
+        <span class="step-title">Desempenho Individual</span>
+        <span class="step-sub">Exportação do SIAC .xls / .xlsx</span>
+      </div>
+      <div class="drop-zone" id="dz2">
+        <input type="file" id="file2" accept=".xlsx,.xls" />
+        <div class="dz-icon">📥</div>
+        <div class="dz-text" id="txt2">Clique ou arraste o arquivo aqui</div>
+      </div>
+    </div>
+
+  </div>
+
+  <button class="btn-process" id="btnProcess" disabled>
+    ▶ Processar e Baixar
+  </button>
+
+  <button class="btn-download" id="btnDl">
+    ⬇ Baixar planilha gerada
+  </button>
+
+  <div class="console-wrap">
+    <div class="console-label">console</div>
+    <div id="console">Aguardando arquivos...</div>
+  </div>
+
+  <footer class="footer">
+    Desenvolvido por <strong>Marcos Costa</strong> — © 2026
+  </footer>
+
+</div>
+
+<script>
+  let f1 = null, f2 = null, outputBlob = null;
+
+  function log(msg, type) {
+    const el = document.getElementById('console');
+    const ts = new Date().toLocaleTimeString('pt-BR');
+    const cls = type === 'ok' ? 'log-ok' : type === 'err' ? 'log-err' : 'log-info';
+    if (el.textContent === 'Aguardando arquivos...') el.innerHTML = '';
+    el.innerHTML += '<span class="' + cls + '">[' + ts + '] ' + msg + '</span>\n';
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function markFile(dzId, txtId, name) {
+    document.getElementById(dzId).classList.add('has-file');
+    document.getElementById(txtId).textContent = '✓ ' + name;
+  }
+
+  function checkReady() {
+    document.getElementById('btnProcess').disabled = !(f1 && f2);
+  }
+
+  document.getElementById('file1').addEventListener('change', function () {
+    if (this.files[0]) {
+      f1 = this.files[0];
+      markFile('dz1', 'txt1', f1.name);
+      log('Template Mestre carregado: ' + f1.name, 'ok');
+      checkReady();
+    }
+  });
+
+  document.getElementById('file2').addEventListener('change', function () {
+    if (this.files[0]) {
+      f2 = this.files[0];
+      markFile('dz2', 'txt2', f2.name);
+      log('Desempenho Individual carregado: ' + f2.name, 'ok');
+      checkReady();
+    }
+  });
+
+  ['dz1', 'dz2'].forEach(function (id) {
+    const el = document.getElementById(id);
+    el.addEventListener('dragover', function (e) { e.preventDefault(); el.style.background = 'var(--bg)'; });
+    el.addEventListener('dragleave', function () { if (!el.classList.contains('has-file')) el.style.background = ''; });
+    el.addEventListener('drop', function (e) {
+      e.preventDefault();
+      el.style.background = '';
+      const file = e.dataTransfer.files[0];
+      if (!file) return;
+      if (id === 'dz1') { f1 = file; markFile('dz1', 'txt1', file.name); log('Template Mestre carregado: ' + file.name, 'ok'); }
+      else               { f2 = file; markFile('dz2', 'txt2', file.name); log('Desempenho Individual carregado: ' + file.name, 'ok'); }
+      checkReady();
+    });
+  });
+
+  document.getElementById('btnProcess').addEventListener('click', function () {
+    if (!f1 || !f2) return;
+    const btn = this;
+    btn.disabled = true;
+    btn.textContent = '⏳ Processando...';
+    log('Iniciando processamento...', 'info');
+
+    function readFile(file) {
+      return new Promise(function (resolve, reject) {
+        const reader = new FileReader();
+        reader.onload = function (e) { resolve(e.target.result); };
+        reader.onerror = reject;
+        reader.readAsArrayBuffer(file);
+      });
+    }
+
+    Promise.all([readFile(f1), readFile(f2)]).then(function (results) {
+      log('Lendo Template Mestre...', 'info');
+      const wb1 = XLSX.read(results[0], { type: 'array', cellStyles: true });
+      log('Template lido: ' + wb1.SheetNames.length + ' aba(s).', 'ok');
+
+      log('Lendo Desempenho Individual...', 'info');
+      const wb2 = XLSX.read(results[1], { type: 'array' });
+      log('Desempenho lido: ' + wb2.SheetNames.length + ' aba(s).', 'ok');
+
+      log('Extraindo dados do Desempenho Individual...', 'info');
+      const sheetSrc = wb2.Sheets[wb2.SheetNames[0]];
+      const dataSrc  = XLSX.utils.sheet_to_json(sheetSrc, { header: 1, defval: '' });
+
+      const sheetDst = wb1.Sheets[wb1.SheetNames[0]];
+      const dataDst  = XLSX.utils.sheet_to_json(sheetDst, { header: 1, defval: '' });
+
+      log('Mesclando dados no template...', 'info');
+
+      const headerSrc = dataSrc[0] || [];
+      const colNome = headerSrc.findIndex(function (h) { return String(h).toLowerCase().includes('nome'); });
+      const colNota = headerSrc.findIndex(function (h) {
+        const s = String(h).toLowerCase();
+        return s.includes('nota') || s.includes('desempenho') || s.includes('result');
+      });
+
+      let registros = 0;
+
+      if (colNome >= 0 && colNota >= 0) {
+        const mapDados = {};
+        for (let i = 1; i < dataSrc.length; i++) {
+          const row = dataSrc[i];
+          if (row[colNome]) mapDados[String(row[colNome]).trim().toUpperCase()] = row[colNota];
+        }
+        const headerDst = dataDst[0] || [];
+        const dstNome = headerDst.findIndex(function (h) { return String(h).toLowerCase().includes('nome'); });
+        const dstNota = headerDst.findIndex(function (h) {
+          const s = String(h).toLowerCase();
+          return s.includes('nota') || s.includes('desempenho') || s.includes('result');
+        });
+        if (dstNome >= 0 && dstNota >= 0) {
+          for (let i = 1; i < dataDst.length; i++) {
+            const key = String(dataDst[i][dstNome] || '').trim().toUpperCase();
+            if (mapDados[key] !== undefined) {
+              const addr = XLSX.utils.encode_cell({ r: i, c: dstNota });
+              sheetDst[addr] = { v: mapDados[key], t: typeof mapDados[key] === 'number' ? 'n' : 's' };
+              registros++;
+            }
+          }
+        }
+      } else {
+        for (let i = 1; i < dataSrc.length; i++) {
+          const srcRow = dataSrc[i];
+          if (!srcRow || srcRow.every(function (c) { return c === ''; })) continue;
+          for (let j = 0; j < srcRow.length; j++) {
+            if (srcRow[j] !== '' && srcRow[j] !== undefined) {
+              const addr = XLSX.utils.encode_cell({ r: i, c: j });
+              if (!sheetDst[addr]) {
+                sheetDst[addr] = { v: srcRow[j], t: typeof srcRow[j] === 'number' ? 'n' : 's' };
+                registros++;
+              }
+            }
+          }
+        }
+      }
+
+      log(registros + ' registro(s) mesclado(s) com sucesso.', 'ok');
+      log('Gerando planilha final...', 'info');
+
+      const wbOut = XLSX.write(wb1, { bookType: 'xlsx', type: 'array' });
+      outputBlob = new Blob([wbOut], { type: 'application/octet-stream' });
+
+      log('Planilha gerada com sucesso!', 'ok');
+      log('Pronto para download.', 'ok');
+
+      const dlBtn = document.getElementById('btnDl');
+      dlBtn.style.display = 'flex';
+      dlBtn.onclick = function () {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(outputBlob);
+        a.download = 'Tabulacao_SAEP_Processada.xlsx';
+        a.click();
+        log('Download iniciado.', 'ok');
+      };
+
+      btn.textContent = '✓ Processado com sucesso';
+      btn.disabled = false;
+
+    }).catch(function (err) {
+      log('Erro ao processar: ' + err.message, 'err');
+      btn.textContent = '▶ Processar e Baixar';
+      btn.disabled = false;
+    });
+  });
+</script>
+</body>
+</html>
